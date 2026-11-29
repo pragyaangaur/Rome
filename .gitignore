@@ -1,0 +1,6 @@
+AGENTS.md
+HANDOFF.md
+.DS_Store
+raw/
+node_modules/
+__pycache__/
