@@ -38,7 +38,10 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('romein
 
 // Renderer, scene and camera
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -48,7 +51,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#e8e4da');
 
 // A fixed isometric view, like an illustrated map: pan and zoom only.
-const VIEW = 900;
+const VIEW = innerWidth < 700 ? 1300 : 900;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -20000, 20000);
 const ISO = new THREE.Vector3(1, 1.15, 1.25).normalize().multiplyScalar(6000);
 camera.position.copy(ISO);
@@ -66,13 +69,13 @@ const hemi = new THREE.HemisphereLight('#fff6e8', '#8c7a60', 1.2);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff1d6', 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(MOBILE ? 2048 : 4096, MOBILE ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -2800, right: 2800, top: 2800, bottom: -2800, near: 10, far: 9000 });
 sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
 
 // Diorama base: the city sits on a block like a museum model.
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshStandardMaterial({ color: '#e6d9c0', roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshStandardMaterial({ color: '#d8cdb6', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -84,7 +87,7 @@ function shapeFrom(flat) {
   return s;
 }
 
-function flatLayer(polys, color, y) {
+function flatLayer(polys, color, y, mat = {}) {
   const geos = [];
   for (const p of polys) {
     if (p.length < 6) continue;
@@ -92,7 +95,7 @@ function flatLayer(polys, color, y) {
     g.rotateX(-Math.PI / 2);
     geos.push(g);
   }
-  const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color, roughness: .9 }));
+  const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color, roughness: .9, ...mat }));
   m.position.y = y;
   m.receiveShadow = true;
   scene.add(m);
@@ -101,7 +104,8 @@ function flatLayer(polys, color, y) {
 
 let cityMat;
 // Warm Roman palette: ochre, terracotta, cream and faded pink.
-const PALETTE = ['#e3b778', '#d99a5b', '#c9734a', '#e8cfa0', '#d8a48f', '#f0dcb4', '#c98b5e', '#e5b98a', '#b8694a'];
+const WALLS = ['#e4c48f', '#d9a86a', '#cf8a5c', '#ead7b0', '#dcb09a', '#f1e3c4', '#c98e63', '#e7c39a', '#c47a55', '#e9d2a6'];
+const ROOFS = ['#ad7560', '#a26a55', '#b98468', '#986b58', '#c09074', '#9b968e', '#cbc2b2'];
 
 function buildBuildings(list) {
   const geos = [];
@@ -112,27 +116,51 @@ function buildBuildings(list) {
     const height = h > 0 ? h : church ? 24 : 12 + hash(i) * 10;
     const g = new THREE.ExtrudeGeometry(shapeFrom(flat), { depth: height, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    col.set(church ? '#f2e6d0' : PALETTE[Math.floor(hash(i + 7) * PALETTE.length)]);
+    col.set(church ? '#efe5d2' : WALLS[Math.floor(hash(i + 7) * WALLS.length)]);
     col.offsetHSL(0, 0, (hash(i + 3) - .5) * .06);
+    // Large footprints are usually flat roofed palazzi or modern blocks, so they get grey roofs more often.
+    const roof = new THREE.Color(church ? '#8d969c' : ROOFS[Math.floor(hash(i + 11) * (flat.length > 60 ? ROOFS.length : 5))]).offsetHSL(0, 0, (hash(i + 13) - .5) * .08);
     const n = g.attributes.position.count;
     const c = new Float32Array(n * 3);
-    const pos = g.attributes.position.array;
+    const pos = g.attributes.position.array, nor = g.attributes.normal.array;
     for (let v = 0; v < n; v++) {
-      // Roofs get a terracotta tint so the city reads as Rome from above.
-      const top = pos[v * 3 + 1] > height - .01;
-      const k = top && !church ? .82 : 1;
-      c[v * 3] = col.r * k; c[v * 3 + 1] = col.g * (top && !church ? .62 : 1); c[v * 3 + 2] = col.b * (top && !church ? .5 : 1);
+      const y = pos[v * 3 + 1];
+      const top = nor[v * 3 + 1] > .5;
+      // Walls darken towards the street as a cheap stand-in for ambient occlusion.
+      const ao = top ? 1 : .72 + .28 * Math.min(1, y / 10);
+      const k = top ? roof : col;
+      c[v * 3] = k.r * ao; c[v * 3 + 1] = k.g * ao; c[v * 3 + 2] = k.b * ao;
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     geos.push(g);
   });
   const merged = mergeGeometries(geos);
-  cityMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, emissive: '#ffb04d', emissiveIntensity: 0 });
+  cityMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+  cityMat.userData.night = { value: 0 };
+  cityMat.onBeforeCompile = (sh) => {
+    sh.uniforms.night = cityMat.userData.night;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normal;');
+    // Windows: a grid of dark panes on every wall, one row per floor. At night some of them light up.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float night;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float win = 0.; float lit = 0.;
+      if (abs(vWN.y) < .5 && vWP.y > 3.) {
+        float u = abs(vWN.x) > abs(vWN.z) ? vWP.z : vWP.x;
+        vec2 cell = vec2(u / 3.2, (vWP.y - 1.) / 3.4);
+        vec2 f = fract(cell);
+        win = step(.3, f.x) * step(f.x, .72) * step(.28, f.y) * step(f.y, .78);
+        lit = win * step(.62, h21(floor(cell) + floor(vWP.xz / 40.)));
+        diffuseColor.rgb *= 1. - win * .45;
+      }`)
+      .replace('#include <emissivevertex_fragment>', '#include <emissivevertex_fragment>')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .72, .38) * lit * night * 1.4;');
+  };
   const mesh = new THREE.Mesh(merged, cityMat);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
   // Thin dark outlines give the drawn look of an illustrated map.
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(merged, 40), new THREE.LineBasicMaterial({ color: '#3a2a20', transparent: true, opacity: .35 }));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(merged, 40), new THREE.LineBasicMaterial({ color: '#3a2a20', transparent: true, opacity: .12 }));
   scene.add(edges);
 }
 
@@ -217,7 +245,23 @@ function buildDomes() {
   const [cx, cz] = toXZ(41.89021, 12.49223);
   const ring = new THREE.Shape(); ring.absellipse(0, 0, 94, 78, 0, Math.PI * 2);
   const hole = new THREE.Path(); hole.absellipse(0, 0, 58, 43, 0, Math.PI * 2, true); ring.holes.push(hole);
-  const col = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 48, bevelEnabled: false, curveSegments: 48 }), new THREE.MeshStandardMaterial({ color: '#d8c3a0', roughness: .9 }));
+  const stone = new THREE.MeshStandardMaterial({ color: '#d8c3a0', roughness: .9 });
+  // Four tiers: three rings of 80 arches and a top band with small windows.
+  stone.onBeforeCompile = (sh) => {
+    sh.uniforms.ctr = { value: new THREE.Vector2(cx, cz) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform vec2 ctr;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (abs(vWN.y) < .5) {
+        vec2 d = vWP.xz - ctr; float a = atan(d.y, d.x) / 6.2832 * 80.;
+        float tier = vWP.y / 11.; float ft = fract(tier); float fa = fract(a);
+        float arch = tier < 3. ? step(.22, fa) * step(fa, .78) * step(.12, ft) * step(ft, .55 + .3 * sqrt(max(0., 1. - pow((fa - .5) / .28, 2.)))) : step(.4, fa) * step(fa, .6) * step(.35, ft) * step(ft, .65);
+        diffuseColor.rgb *= 1. - arch * .55;
+        diffuseColor.rgb *= 1. - step(.94, ft) * .15;
+      }`);
+  };
+  const col = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 48, bevelEnabled: false, curveSegments: 80 }), stone);
   col.rotation.x = -Math.PI / 2; col.rotation.z = -0.27; col.position.set(cx, 0, cz); col.castShadow = col.receiveShadow = true;
   scene.add(col);
   const arena = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshStandardMaterial({ color: '#c8a878' }));
@@ -315,6 +359,10 @@ function openCard(L) {
   fly = { t: 0, t0: controls.target.clone(), p0: camera.position.clone(), t1: to, p1: to.clone().add(off), z0: camera.zoom, z1: L.id === 'borghese' ? 2.2 : 4.5 };
 }
 $('cardclose').onclick = () => $('card').classList.add('hidden');
+let showNames = true;
+function applyNames() { $('labels').style.display = showNames ? '' : 'none'; $('namesbtn').textContent = showNames ? 'Hide names' : 'Show names'; }
+$('namesbtn').onclick = () => { showNames = !showNames; applyNames(); };
+applyNames();
 $('menubtn').onclick = () => $('menu').classList.toggle('hidden');
 
 // Live time and sun. Rome is UTC+1 in winter and UTC+2 in summer.
@@ -362,9 +410,9 @@ function updateLight() {
   const golden = THREE.MathUtils.smoothstep(elev, .0, .35);
   sun.intensity = 2.4 * day * (1 - (weather.cloud ?? 0) * .5);
   sun.color.set('#ffb86b').lerp(new THREE.Color('#fff1d6'), golden);
-  hemi.intensity = .55 + 1.0 * day;
-  cityMat && (cityMat.emissiveIntensity = nightAmt * .08);
-  scene.background.copy(new THREE.Color('#1d2333').lerp(new THREE.Color('#e8e4da'), day));
+  hemi.intensity = .75 + .8 * day;
+  cityMat && (cityMat.userData.night.value = nightAmt);
+  scene.background.copy(new THREE.Color('#1d2333').lerp(new THREE.Color('#dfe4e6'), day));
   const t = romeNow();
   $('clock').textContent = `${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} in Rome`;
   if (nightAmt > .5) collect('night');
@@ -475,10 +523,10 @@ async function init() {
   let mi = 0; const iv = setInterval(() => { $('loadmsg').textContent = msgs[++mi % msgs.length]; }, 900);
   const data = await (await fetch('data/rome.json')).json();
   await new Promise((r) => setTimeout(r, 30));
-  flatLayer(data.parks, '#8fbf5a', .3);
-  flatLayer(data.water, '#4f8fa3', .5);
-  ribbon(data.roads.filter(([w]) => w < 5).map(([w, main, pts]) => ({ w, pts })), .7, '#f1ead8', (L) => L.w);
-  ribbon(data.roads.filter(([w]) => w >= 5).map(([w, main, pts]) => ({ w, pts })), .8, '#7d7a76', (L) => L.w);
+  flatLayer(data.parks, '#7fa451', .3);
+  flatLayer(data.water, '#3f7486', .5, { roughness: .15, metalness: .3 });
+  ribbon(data.roads.filter(([w]) => w < 5).map(([w, main, pts]) => ({ w, pts })), .7, '#e2d7c0', (L) => L.w);
+  ribbon(data.roads.filter(([w]) => w >= 5).map(([w, main, pts]) => ({ w, pts })), .8, '#6f6c68', (L) => L.w);
   ribbon(data.trams, 1.0, '#7a6a58', () => 1.6);
   ribbon(data.rails, 1.0, '#6b5d50', () => 3);
   buildBuildings(data.buildings);
@@ -490,6 +538,6 @@ async function init() {
   clearInterval(iv);
   $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 1000);
   frame();
-  setTimeout(() => toast('Drag to pan, right drag to turn, scroll to zoom. Click a name to visit.', 5000), 1200);
+  setTimeout(() => toast(MOBILE ? 'Drag to move, pinch to zoom. Tap a name to visit.' : 'Drag to move, scroll to zoom. Click a name to visit.', 5000), 1200);
 }
 init();
