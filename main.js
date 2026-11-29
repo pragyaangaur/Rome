@@ -34,7 +34,7 @@ const LANDMARKS = [
 const $ = (id) => document.getElementById(id);
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); }
 function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('romeinaday:' + k)) ?? d; } catch { return d; } }, set(k, v) { localStorage.setItem('tinyrome:' + k, JSON.stringify(v)); } };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('romeinaday:' + k)) ?? d; } catch { return d; } }, set(k, v) { localStorage.setItem('romeinaday:' + k, JSON.stringify(v)); } };
 
 // Renderer, scene and camera
 const renderer = new THREE.WebGLRenderer({ antialias: true });
