@@ -113,7 +113,8 @@ function buildBuildings(list) {
   list.forEach(([h, church, flat], i) => {
     if (flat.length < 6) return;
     // Missing heights get a plausible centro storico height from a hash of the index.
-    const height = h > 0 ? h : church ? 24 : 12 + hash(i) * 10;
+    // Churches carry their dome height in OSM, so the body is capped and the domes are added separately.
+    const height = h > 0 ? (church ? Math.min(h, 45) : h) : church ? 24 : 12 + hash(i) * 10;
     const g = new THREE.ExtrudeGeometry(shapeFrom(flat), { depth: height, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     col.set(church ? '#efe5d2' : WALLS[Math.floor(hash(i + 7) * WALLS.length)]);
@@ -150,11 +151,11 @@ function buildBuildings(list) {
         vec2 cell = vec2(u / 3.2, (vWP.y - 1.) / 3.4);
         vec2 f = fract(cell);
         win = step(.3, f.x) * step(f.x, .72) * step(.28, f.y) * step(f.y, .78);
-        lit = win * step(.62, h21(floor(cell) + floor(vWP.xz / 40.)));
+        lit = win * step(.55, h21(floor(cell) + floor(vWP.xz / 40.)));
         diffuseColor.rgb *= 1. - win * .45;
       }`)
       .replace('#include <emissivevertex_fragment>', '#include <emissivevertex_fragment>')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .72, .38) * lit * night * 1.4;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .7, .35) * lit * night * 3.;');
   };
   const mesh = new THREE.Mesh(merged, cityMat);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -223,9 +224,11 @@ function buildPines(parks) {
   scene.add(trunks, crowns);
 }
 
+const floodlit = [];
 // Landmarks get a few hand made touches that OSM footprints cannot show.
 function buildDomes() {
-  const marble = new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: .6 });
+  const marble = new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: .6, emissive: '#ffd9a0', emissiveIntensity: 0 });
+  floodlit.push(marble);
   const lead = new THREE.MeshStandardMaterial({ color: '#8b97a0', roughness: .5, metalness: .2 });
   const dome = (lat, lon, r, y, mat, drum = 0) => {
     const [x, z] = toXZ(lat, lon);
@@ -245,7 +248,8 @@ function buildDomes() {
   const [cx, cz] = toXZ(41.89021, 12.49223);
   const ring = new THREE.Shape(); ring.absellipse(0, 0, 94, 78, 0, Math.PI * 2);
   const hole = new THREE.Path(); hole.absellipse(0, 0, 58, 43, 0, Math.PI * 2, true); ring.holes.push(hole);
-  const stone = new THREE.MeshStandardMaterial({ color: '#d8c3a0', roughness: .9 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#d8c3a0', roughness: .9, emissive: '#ffb45c', emissiveIntensity: 0 });
+  floodlit.push(stone);
   // Four tiers: three rings of 80 arches and a top band with small windows.
   stone.onBeforeCompile = (sh) => {
     sh.uniforms.ctr = { value: new THREE.Vector2(cx, cz) };
@@ -408,9 +412,12 @@ function updateLight() {
   const day = THREE.MathUtils.smoothstep(elev, -0.12, 0.12);
   nightAmt = 1 - day;
   const golden = THREE.MathUtils.smoothstep(elev, .0, .35);
-  sun.intensity = 2.4 * day * (1 - (weather.cloud ?? 0) * .5);
-  sun.color.set('#ffb86b').lerp(new THREE.Color('#fff1d6'), golden);
-  hemi.intensity = .75 + .8 * day;
+  // At night the sun becomes a cool, dim moon so the lit windows carry the picture.
+  sun.intensity = 2.4 * day * (1 - (weather.cloud ?? 0) * .5) + .9 * nightAmt;
+  sun.color.set('#ffb86b').lerp(new THREE.Color('#fff1d6'), golden).lerp(new THREE.Color('#8fa6d8'), nightAmt);
+  hemi.intensity = 1.1 + .45 * day;
+  hemi.color.set('#fff6e8').lerp(new THREE.Color('#7f8fbf'), nightAmt); hemi.groundColor.set('#8c7a60').lerp(new THREE.Color('#4a4050'), nightAmt);
+  for (const m of floodlit) m.emissiveIntensity = nightAmt * .22;
   cityMat && (cityMat.userData.night.value = nightAmt);
   scene.background.copy(new THREE.Color('#1d2333').lerp(new THREE.Color('#dfe4e6'), day));
   const t = romeNow();
@@ -424,7 +431,7 @@ function buildLamps(data) {
   const pts = [];
   data.roads.forEach(([w, main, p], i) => { if (!main) return; for (let k = 0; k + 1 < p.length; k += 6) if (hash(i + k) < .5) pts.push(p[k], 4, p[k + 1]); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  lamps = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffcf7a', size: 3, sizeAttenuation: false, transparent: true, opacity: 0 }));
+  lamps = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffcf7a', size: 3.5, sizeAttenuation: false, transparent: true, opacity: 0 }));
   scene.add(lamps);
 }
 
@@ -541,3 +548,19 @@ async function init() {
   setTimeout(() => toast(MOBILE ? 'Drag to move, pinch to zoom. Tap a name to visit.' : 'Drag to move, scroll to zoom. Click a name to visit.', 5000), 1200);
 }
 init();
+
+// A small hook for making the README pictures and share images from the console.
+window.rome = {
+  view(lat, lon, zoom) { const [x, z] = toXZ(lat, lon); const off = camera.position.clone().sub(controls.target); controls.target.set(x, 0, z); camera.position.copy(controls.target).add(off); camera.zoom = zoom; camera.updateProjectionMatrix(); controls.update(); },
+  names(on) { showNames = on; applyNames(); },
+  shot(w, h) {
+    const pr = renderer.getPixelRatio(), W = innerWidth, H = innerHeight;
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h);
+    const a = w / h; Object.assign(camera, { left: -VIEW * a, right: VIEW * a, top: VIEW, bottom: -VIEW }); camera.updateProjectionMatrix();
+    tilt.uniforms.res.value.set(w, h);
+    composer.render();
+    const url = renderer.domElement.toDataURL('image/png');
+    renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize();
+    return url;
+  },
+};
