@@ -4,3 +4,4 @@ HANDOFF.md
 raw/
 node_modules/
 __pycache__/
+.claude/

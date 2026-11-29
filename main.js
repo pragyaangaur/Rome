@@ -45,19 +45,22 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const sky = new THREE.Color('#e9dcc6');
-scene.background = sky;
-scene.fog = new THREE.Fog(sky, 3500, 9000);
+scene.background = new THREE.Color('#e8e4da');
 
-const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 20000);
-camera.position.set(900, 1500, 1900);
+// A fixed isometric view, like an illustrated map: pan and zoom only.
+const VIEW = 900;
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -20000, 20000);
+const ISO = new THREE.Vector3(1, 1.15, 1.25).normalize().multiplyScalar(6000);
+camera.position.copy(ISO);
 const controls = new MapControls(camera, renderer.domElement);
-controls.target.set(-200, 0, -100);
+controls.target.set(-150, 0, -50);
+camera.position.add(controls.target);
+controls.enableRotate = false;
 controls.enableDamping = true;
-controls.maxPolarAngle = 1.25;
-controls.minDistance = 120;
-controls.maxDistance = 5500;
-controls.screenSpacePanning = false;
+controls.minZoom = .35;
+controls.maxZoom = 14;
+controls.zoomToCursor = true;
+controls.screenSpacePanning = true;
 
 const hemi = new THREE.HemisphereLight('#fff6e8', '#8c7a60', 1.2);
 scene.add(hemi);
@@ -69,11 +72,7 @@ sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
 
 // Diorama base: the city sits on a block like a museum model.
-const base = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2 + 60, 120, HALF * 2 + 60), new THREE.MeshStandardMaterial({ color: '#5a3d2a', roughness: .8 }));
-base.position.y = -61;
-base.receiveShadow = true;
-scene.add(base);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshStandardMaterial({ color: '#d9c8a8', roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshStandardMaterial({ color: '#e6d9c0', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -100,6 +99,7 @@ function flatLayer(polys, color, y) {
   return m;
 }
 
+let cityMat;
 // Warm Roman palette: ochre, terracotta, cream and faded pink.
 const PALETTE = ['#e3b778', '#d99a5b', '#c9734a', '#e8cfa0', '#d8a48f', '#f0dcb4', '#c98b5e', '#e5b98a', '#b8694a'];
 
@@ -127,7 +127,8 @@ function buildBuildings(list) {
     geos.push(g);
   });
   const merged = mergeGeometries(geos);
-  const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }));
+  cityMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, emissive: '#ffb04d', emissiveIntensity: 0 });
+  const mesh = new THREE.Mesh(merged, cityMat);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
 }
@@ -307,9 +308,8 @@ function openCard(L) {
   if (Object.keys(seen).length >= LANDMARKS.length) collect('all');
   const [x, z] = toXZ(L.lat, L.lon);
   const to = new THREE.Vector3(x, 0, z);
-  const off = camera.position.clone().sub(controls.target).setLength(L.id === 'borghese' ? 1100 : 520);
-  if (off.y < 200) off.y = 260;
-  fly = { t: 0, t0: controls.target.clone(), p0: camera.position.clone(), t1: to, p1: to.clone().add(off) };
+  const off = camera.position.clone().sub(controls.target);
+  fly = { t: 0, t0: controls.target.clone(), p0: camera.position.clone(), t1: to, p1: to.clone().add(off), z0: camera.zoom, z1: L.id === 'borghese' ? 2.2 : 4.5 };
 }
 $('cardclose').onclick = () => $('card').classList.add('hidden');
 $('menubtn').onclick = () => $('menu').classList.toggle('hidden');
@@ -356,9 +356,9 @@ function updateLight() {
   const golden = THREE.MathUtils.smoothstep(elev, .0, .35);
   sun.intensity = 2.4 * day * (1 - (weather.cloud ?? 0) * .5);
   sun.color.set('#ffb86b').lerp(new THREE.Color('#fff1d6'), golden);
-  hemi.intensity = .35 + .9 * day;
-  const bg = new THREE.Color('#1c2235').lerp(new THREE.Color(spqr ? '#d8c39a' : '#e9dcc6'), day);
-  scene.background.copy(bg); scene.fog.color.copy(bg);
+  hemi.intensity = .55 + 1.0 * day;
+  cityMat && (cityMat.emissiveIntensity = nightAmt * .22);
+  scene.background.copy(new THREE.Color('#1d2333').lerp(new THREE.Color('#e8e4da'), day));
   const t = romeNow();
   $('clock').textContent = `${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} in Rome`;
   if (nightAmt > .5) collect('night');
@@ -380,7 +380,7 @@ const TiltShift = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 res; uniform float amount; uniform float sepia; varying vec2 vUv;
   void main(){
-    float d = abs(vUv.y - .45) * 2.; float b = smoothstep(.25, 1., d) * 3.5 * amount;
+    float b = 0.;
     vec4 acc = vec4(0.); float tot = 0.;
     for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) { float w = exp(-float(i*i+j*j)/8.); acc += texture2D(tDiffuse, vUv + vec2(i,j) * b / res) * w; tot += w; }
     vec4 c = acc / tot;
@@ -397,7 +397,8 @@ const tilt = new ShaderPass(TiltShift);
 composer.addPass(tilt);
 composer.addPass(new OutputPass());
 function resize() {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const a = innerWidth / innerHeight;
+  Object.assign(camera, { left: -VIEW * a, right: VIEW * a, top: VIEW, bottom: -VIEW }); camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   tilt.uniforms.res.value.set(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio());
 }
@@ -419,7 +420,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
   if (fly) {
     fly.t = Math.min(1, fly.t + dt / 1.6); const e = 1 - Math.pow(1 - fly.t, 3);
-    controls.target.lerpVectors(fly.t0, fly.t1, e); camera.position.lerpVectors(fly.p0, fly.p1, e);
+    controls.target.lerpVectors(fly.t0, fly.t1, e); camera.position.lerpVectors(fly.p0, fly.p1, e); camera.zoom = fly.z0 + (fly.z1 - fly.z0) * e; camera.updateProjectionMatrix();
     if (fly.t >= 1) fly = null;
   }
   controls.update();
@@ -451,8 +452,6 @@ function frame() {
   if (t - lastLight > 5 || lastLight === 0) { updateLight(); lastLight = t || .01; }
   if (lamps) lamps.material.opacity = nightAmt;
   tilt.uniforms.sepia.value += ((spqr ? .85 : 0) - tilt.uniforms.sepia.value) * .05;
-  const dist = camera.position.distanceTo(controls.target);
-  tilt.uniforms.amount.value = THREE.MathUtils.clamp(dist / 1500, .4, 1.4);
   for (const p of pins) {
     V.copy(p.v).project(camera);
     const vis = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05;
@@ -470,9 +469,10 @@ async function init() {
   let mi = 0; const iv = setInterval(() => { $('loadmsg').textContent = msgs[++mi % msgs.length]; }, 900);
   const data = await (await fetch('data/rome.json')).json();
   await new Promise((r) => setTimeout(r, 30));
-  flatLayer(data.parks, '#9cae74', .3);
-  flatLayer(data.water, '#7fa6b5', .5);
-  ribbon(data.roads.map(([w, main, pts]) => ({ w, pts })), .8, '#c4b393', (L) => L.w);
+  flatLayer(data.parks, '#8fbf5a', .3);
+  flatLayer(data.water, '#4f8fa3', .5);
+  ribbon(data.roads.filter(([w]) => w < 5).map(([w, main, pts]) => ({ w, pts })), .7, '#f1ead8', (L) => L.w);
+  ribbon(data.roads.filter(([w]) => w >= 5).map(([w, main, pts]) => ({ w, pts })), .8, '#7d7a76', (L) => L.w);
   ribbon(data.trams, 1.0, '#7a6a58', () => 1.6);
   ribbon(data.rails, 1.0, '#6b5d50', () => 3);
   buildBuildings(data.buildings);
