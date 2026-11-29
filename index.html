@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Tiny Rome</title>
+<meta name="description" content="A tiny live model of modern Rome that you can explore in your browser.">
+<meta property="og:title" content="Tiny Rome">
+<meta property="og:description" content="Rome, built in a day. A tiny live model of the city you can explore in your browser.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="loading"><div class="title">Tiny Rome</div><div id="loadmsg">Laying the first stone...</div></div>
+<div id="labels"></div>
+<header id="hud">
+  <h1>Tiny Rome</h1>
+  <div id="clock"></div>
+  <div id="weather"></div>
+</header>
+<aside id="card" class="hidden">
+  <button id="cardclose" aria-label="Close">×</button>
+  <h2 id="cardtitle"></h2>
+  <p id="cardtext"></p>
+  <div id="cardextra"></div>
+</aside>
+<button id="menubtn">Menu</button>
+<nav id="menu" class="hidden">
+  <h3>Go to</h3>
+  <div id="golist"></div>
+  <h3>Collection</h3>
+  <div id="collection"></div>
+  <h3>About</h3>
+  <p>A small live model of modern Rome. The light follows the real time in Rome and the weather is live. Trams, cars and gulls are simulated. There are a few secrets, so look around.</p>
+  <p class="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors (ODbL). Weather from <a href="https://open-meteo.com" target="_blank">Open-Meteo</a>. Made by <a href="https://github.com/pragyaangaur" target="_blank">Pragyaan Gaur</a>.</p>
+</nav>
+<div id="toast"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
