@@ -131,6 +131,9 @@ function buildBuildings(list) {
   const mesh = new THREE.Mesh(merged, cityMat);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
+  // Thin dark outlines give the drawn look of an illustrated map.
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(merged, 40), new THREE.LineBasicMaterial({ color: '#3a2a20', transparent: true, opacity: .35 }));
+  scene.add(edges);
 }
 
 function ribbon(lines, y, color, widthOf) {
@@ -180,13 +183,13 @@ function buildPines(parks) {
   const trunkG = new THREE.CylinderGeometry(.6, .9, 12, 5); trunkG.translate(0, 6, 0);
   const crownG = new THREE.SphereGeometry(7, 8, 5); crownG.scale(1, .45, 1); crownG.translate(0, 13, 0);
   const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: '#6b4a32' }), spots.length);
-  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: '#4f6b37', roughness: .9 }), spots.length);
+  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: '#5e8f3c', roughness: .9 }), spots.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color();
   spots.forEach(([x, z], i) => {
     const k = .7 + hash(i * 3.3) * .6;
     m.compose(v.set(x, 0, z), q, s.set(k, k, k));
     trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
-    crowns.setColorAt(i, c.set('#4f6b37').offsetHSL(0, 0, (hash(i) - .5) * .08));
+    crowns.setColorAt(i, c.set('#5e8f3c').offsetHSL(0, 0, (hash(i) - .5) * .08));
   });
   crowns.castShadow = true;
   scene.add(trunks, crowns);
@@ -316,8 +319,11 @@ $('menubtn').onclick = () => $('menu').classList.toggle('hidden');
 
 // Live time and sun. Rome is UTC+1 in winter and UTC+2 in summer.
 function romeNow() { return new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Rome' })); }
+// ?hour=13 shows the city at that Rome hour, which is handy for screenshots.
+const HOUR = new URLSearchParams(location.search).get('hour');
 function sunPosition(d) {
   const now = new Date();
+  if (HOUR !== null) { const off = romeNow().getHours() - now.getHours(); now.setHours(+HOUR - off, 0, 0); }
   const start = Date.UTC(now.getUTCFullYear(), 0, 0);
   const day = (now - start) / 864e5;
   const decl = -23.44 * Math.cos(2 * Math.PI / 365 * (day + 10)) * Math.PI / 180;
@@ -357,7 +363,7 @@ function updateLight() {
   sun.intensity = 2.4 * day * (1 - (weather.cloud ?? 0) * .5);
   sun.color.set('#ffb86b').lerp(new THREE.Color('#fff1d6'), golden);
   hemi.intensity = .55 + 1.0 * day;
-  cityMat && (cityMat.emissiveIntensity = nightAmt * .22);
+  cityMat && (cityMat.emissiveIntensity = nightAmt * .08);
   scene.background.copy(new THREE.Color('#1d2333').lerp(new THREE.Color('#e8e4da'), day));
   const t = romeNow();
   $('clock').textContent = `${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} in Rome`;
@@ -370,7 +376,7 @@ function buildLamps(data) {
   const pts = [];
   data.roads.forEach(([w, main, p], i) => { if (!main) return; for (let k = 0; k + 1 < p.length; k += 6) if (hash(i + k) < .5) pts.push(p[k], 4, p[k + 1]); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  lamps = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffcf7a', size: 5, sizeAttenuation: true, transparent: true, opacity: 0 }));
+  lamps = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffcf7a', size: 3, sizeAttenuation: false, transparent: true, opacity: 0 }));
   scene.add(lamps);
 }
 

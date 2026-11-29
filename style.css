@@ -2,14 +2,14 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #e8e4da; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #2f3640; }
 canvas { display: block; }
 a { color: #9b3d1e; }
-#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #e9dcc6; z-index: 50; transition: opacity 1s; }
-#loading .title { font-size: 44px; letter-spacing: 6px; text-transform: uppercase; }
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #e8e4da; z-index: 50; transition: opacity 1s; }
+#loading .title { font-size: 34px; font-weight: 600; }
 #loadmsg { margin-top: 12px; font-style: italic; opacity: .7; }
-#hud { position: fixed; top: 16px; left: 18px; pointer-events: none; text-shadow: 0 1px 0 #fff8; }
-#hud h1 { margin: 0; font-size: 26px; letter-spacing: 5px; text-transform: uppercase; font-weight: normal; }
+#hud { position: fixed; top: 16px; left: 18px; pointer-events: none; background: #fff; border-radius: 14px; padding: 12px 16px; box-shadow: 0 2px 10px #0002; z-index: 2; }
+#hud h1 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 #clock, #weather { font-size: 14px; opacity: .8; }
 #labels { position: fixed; inset: 0; pointer-events: none; }
-.pin { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; background: #ffffff; border: 1px solid #8a5a3a55; border-radius: 12px; padding: 3px 9px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 6px #0002; transition: transform .15s; }
+.pin { font-weight: 600; position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; background: #ffffff; border: 1px solid #8a5a3a55; border-radius: 12px; padding: 3px 9px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 6px #0002; transition: transform .15s; }
 .pin:hover { transform: translate(-50%, -100%) scale(1.08); }
 .pin::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 1px; height: 6px; background: #8a5a3a; }
 #card { position: fixed; right: 18px; top: 18px; width: 320px; max-width: calc(100vw - 36px); background: #ffffff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 8px 30px #0003; }
